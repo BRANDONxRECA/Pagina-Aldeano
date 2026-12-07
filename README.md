@@ -1,22 +1,104 @@
-# La Nonna — Backend seguro
+# 🍝 La Nonna — Backend seguro
 
-**Evaluación 2 · Diseño e implementación de un backend seguro completo**
+**Solemne 3 · Diseño e implementación de un backend seguro completo**
 
 | | |
 |---|---|
-| Caso | N° **33** — Restaurante "La Nonna" (pastas frescas, Maipú) |
-| Integrantes | Ignacio Lucero, Brandon Recabarren ||
-| Versión del frontend | — pantallas: `index.php`, `carta.php`, `carrito.php`, `historial.php`, `quienes_somos.php` |
+| Caso | N° **__** — Restaurante "La Nonna" (pastas frescas, Maipú) *(completar el número)* |
+| Integrantes | *(completar)* |
+| Versión del frontend | *(completar: commit o tag del frontend PHP)* — pantallas: `index.php`, `carta.php`, `carrito.php`, `historial.php`, `quienes_somos.php` |
 | Versión del backend | este repositorio (Python 3.12+, FastAPI, MySQL 8) |
 | Fecha | 09-11-2026 |
 
-> como fuente de requisitos y todos los servicios se prueban a través del API Gateway, igual que lo haría el navegador.
+> El frontend está conectado al backend: todas sus páginas llaman al API Gateway desde el navegador.
+
+---
+
+## 📦 Contenido de la entrega
+
+```
+Solemne3-LaNonna/
+├── README.md     ← este informe (Solemne 3)
+├── frontend/     ← sitio responsivo conectado al backend
+│   ├── index.php        ← inicio + reseñas dinámicas
+│   ├── carta.php        ← carta desde la base de datos ("Sin stock") + botón agregar al carrito
+│   ├── carrito.php      ← pedido: entrega, dirección y pago
+│   ├── historial.php    ← historial del cliente (requiere sesión)
+│   ├── empleados.php    ← panel exclusivo de empleados (aceptar / rechazar pedidos)
+│   └── js/              ← cliente del API Gateway, sesión y lógica de cada página
+└── backend/      ← backend seguro en Python + docker-compose con los 5 tipos de contenedor
+    ├── GUIA-VIDEO.md    ← paso a paso de la demostración con contenedores
+    ├── services/        ← API Gateway, Auth, clients, inventory, orders, payments, GraphQL, analytics
+    ├── imagenes/        ← diagramas (PNG y SVG)
+    └── docs/            ← contratos, schema GraphQL, ADR y evidencias
+```
+
+Para ejecutar: [sección 11](#ejecucion) y [backend/GUIA-VIDEO.md](backend/GUIA-VIDEO.md). Los comandos se corren **dentro de `backend/`**.
+
+---
+
+<a name="montaje"></a>
+## 🚀 Cómo montarlo (paso a paso)
+
+Probado en **Windows 10/11**. Se levanta todo con Docker: frontend, API Gateway, Auth Service, backends y MySQL.
+
+**Requisitos (instalar una vez)**
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/): ábrelo y espera a que diga *Engine running*.
+- [Python 3.12 o superior](https://www.python.org/downloads/): al instalar, marca *Add python.exe to PATH*.
+- Chrome o Edge.
+
+**1. Descargar el proyecto en una ruta corta**, por ejemplo `C:\Solemne3-LaNonna`, con las carpetas `frontend\` y
+`backend\` adentro. Puede ser descomprimiendo el zip o clonando el repositorio. Una ruta corta evita errores de Windows
+con rutas demasiado largas.
+
+**2. Abrir PowerShell en la carpeta `backend`** y crear el entorno de Python (solo la primera vez):
+
+```powershell
+cd C:\Solemne3-LaNonna\backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+```
+
+**3. Levantar todo con un solo comando.** El script borra la base de prueba anterior, genera los secretos y el script
+de la base, levanta los contenedores y espera a que estén sanos. Cuando pregunte, responde `s`. La primera vez tarda
+varios minutos:
+
+```powershell
+.venv\Scripts\python scripts\docker_reset.py
+```
+
+Al final debe decir **Todo listo**.
+
+> **No ejecuten `docker compose up` antes de este paso:** sin los secretos, Docker crea carpetas vacías con sus nombres.
+> Si ya pasó, `docker_reset.py` lo repara solo.
+
+Para comprobar los secretos (no muestra ningún valor): `.venv\Scripts\python scripts\verificar_secretos.py`
+
+**4. Abrir la página:** <http://localhost:8080>
+
+| Usuario de prueba | Contraseña | Qué puede hacer |
+|---|---|---|
+| `javiera@example.cl` | `Cliente123` | Cliente: carta, carrito, historial y reseñas |
+| `matias@example.cl` | `Cliente123` | Cliente |
+| `cocina@lanonna.test` | `Trabajador123` | Trabajador: al iniciar sesión va al **Panel de empleados** |
+| `admin@lanonna.test` | `Admin12345` | Administrador |
+
+**5. Uso diario**
+- Apagar: `docker compose down`
+- Volver a prender: `docker compose up -d`
+- Ver los logs de un contenedor: `docker compose logs api-gateway --tail 30`
+- **Después de descargar una versión nueva del proyecto**, ejecutar otra vez `docker_reset.py` (paso 3). Si no, aparece
+  el error `Access denied for user 'svc_...'`.
+
+¿Algo falló? Revisa la tabla **"Si algo falla"** de [GUIA-VIDEO.md](backend/GUIA-VIDEO.md). Más detalles (MySQL Workbench sin
+Docker, pruebas automáticas y prueba de carga) en la [sección 11](#ejecucion).
 
 ---
 
 <a name="indice"></a>
 ## Índice
 
+- [Cómo montarlo (paso a paso)](#montaje)
 - [Vista general de la arquitectura](#vista-general)
 - [0. Requisitos y brechas](#m0)
 - [1. Módulo 1 — Servicios derivados del frontend](#m1)
@@ -31,17 +113,18 @@
 - [10. Módulo 10 — Backend completo, pruebas y evidencias](#m10)
 - [11. Ejecución: instalar, iniciar y probar](#ejecucion)
 - [12. Estructura del repositorio y limitaciones](#estructura)
+- [Uso de IA: prompts utilizados](#prompts)
 
 ---
 
 <a name="vista-general"></a>
 ## Vista general de la arquitectura
 
-Un único **API Gateway** es público. Detrás, en una red privada, están el **Auth Service**, los microservicios **inventory, orders, clients y payments** (cada uno con su propia base en MySQL y un usuario con permisos mínimos), el **GraphQL Gateway** de agregación y el servicio de **analítica**.
+Un único **API Gateway** es público. Detrás, en una red privada, están el **Auth Service**, los microservicios **inventory, orders, clients y payments** (cada uno con su propia base MySQL y un usuario con permisos mínimos), el **GraphQL Gateway** de agregación y el servicio de **analítica**.
 
-![Mapa de componentes](nonna-backend/imagenes/03-mapa-componentes.png)
+![Mapa de componentes](backend/imagenes/03-mapa-componentes.png)
 
-<sub>Figura 1 · Mapa de componentes, despliegue y fronteras de confianza · [ver en alta resolución (SVG)](nonna-backend/imagenes/03-mapa-componentes.svg) · [fuente editable](nonna-backend/docs/diagramas/03-mapa-componentes.mmd)</sub>
+<sub>Figura 1 · Mapa de componentes, despliegue y fronteras de confianza · [ver en alta resolución (SVG)](backend/imagenes/03-mapa-componentes.svg) · [fuente editable](backend/docs/diagramas/03-mapa-componentes.mmd)</sub>
 
 
 ---
@@ -51,20 +134,21 @@ Un único **API Gateway** es público. Detrás, en una red privada, están el **
 
 | ID | Requisito | Pantalla | Estado |
 |---|---|---|---|
-| R01 | Ver la carta con precios y disponibilidad | P02 `carta.php` | Implementado |
+| R01 | Ver la carta con precios y disponibilidad ("Sin stock") y agregar platos al carrito | P02 `carta.php` | Implementado: la carta se carga desde la base de datos (S07) |
 | R02 | Crear cuenta de cliente | P01 `index.php` → modal *Crear cuenta* | Implementado |
 | R03 | Iniciar y cerrar sesión (cliente y trabajador) | P01 → modales *Iniciar sesión* y *Trabajadores* | Implementado |
 | R04 | Armar el carrito y confirmar el pedido (despacho o retiro) | P03 `carrito.php` | Implementado (el carrito vive en el navegador; el pedido se crea al confirmar) |
 | R05 | Pagar con tarjeta, transferencia o efectivo | P03 → *Tarjeta / Transferencia / Efectivo* → *Pagar* | Implementado (tarjeta con un adaptador de prueba del proveedor) |
 | R06 | Ver el historial de compras con estado (Entregado / Cancelado) | P04 `historial.php` | Implementado (GraphQL `misPedidos`) |
 | R07 | Seguir el estado del pedido ("Pedido en preparación") | P03 / P04 | Implementado (estados del pedido) |
-| R08 | Gestión de pedidos por la cocina | **Brecha:** no hay pantalla de trabajador | Backend listo (S24, S29, `pedidosActivos`). Se incorporará como una vista *Panel cocina* después del login de trabajador |
+| R08 | Gestión de pedidos por la cocina | P06 `empleados.php` (el login de un trabajador redirige aquí) | Implementado: aceptar / rechazar pedidos y avanzar estados (S24, S25, S29, GraphQL `pedidosEmpleados`) |
 | R09 | Administración de la carta, el stock y el personal | **Brecha:** no hay pantalla de admin | Backend listo (S06, S10–S14, S20). Vista *Administración* propuesta |
 | R10 | Reporte de ventas | **Brecha:** no hay pantalla | Backend listo (`reporteVentas`, solo ADMIN) |
-| R11 | Perfil y direcciones del cliente | **Brecha:** el carrito no pide la dirección | Backend listo (S15–S19). El carrito deberá agregar un selector de dirección para despacho |
+| R11 | Perfil y direcciones del cliente | P03 `carrito.php` (selector y alta de dirección) | Implementado para el pedido (S17, S18). La edición del perfil (S15, S16, S19) aún no tiene pantalla |
+| R12 | Reseñas de clientes: publicar y modificar la propia (requiere sesión y al menos un pedido exitoso) | P01 `index.php` | Implementado (S32–S34) |
 | — | Información institucional | P05 `quienes_somos.php` | Contenido estático: no requiere servicio |
 
-**Requisitos y decisiones de arquitectura.** Los requisitos R01–R11 vienen del caso y de las pantallas. Las decisiones
+**Requisitos y decisiones de arquitectura.** Los requisitos R01–R12 vienen del caso y de las pantallas. Las decisiones
 de arquitectura del equipo son, entre otras: separar en microservicios, usar JWT RS256, tener un solo gateway, reservar
 stock y no implementar gRPC. Esas decisiones se justifican en las secciones 3, 5 y en el ADR.
 
@@ -77,7 +161,7 @@ stock y no implementar gRPC. Esas decisiones se justifican en las secciones 3, 5
 
 Escritorio y móvil comparten las mismas operaciones: la versión móvil solo cambia la disposición, así que no agrega servicios.
 Las variaciones que solo cambian la presentación no generan servicios nuevos.
-Los ejemplos JSON de **cada** contrato, obtenidos por ejecución, están en [contratos-ejemplos.md](nonna-backend/docs/contratos-ejemplos.md).
+Los ejemplos JSON de **cada** contrato, obtenidos por ejecución, están en [contratos-ejemplos.md](backend/docs/contratos-ejemplos.md).
 
 Clasificación de datos: **P** = público · **R** = restringido (dato personal) · **C** = credencial.
 
@@ -106,14 +190,17 @@ Clasificación de datos: **P** = público · **R** = restringido (dato personal)
 | S21 | R04 | P03 · Confirmar pedido | Crear pedido | `POST /api/v1/orders` | items*[{product_id, quantity 1–20}] (1–20 líneas), delivery_type* (DESPACHO o RETIRO), address_id (solo despacho) | 201 {order_code, status, items con precio oficial, totales, payment_deadline} | 422 si se envían precio u otros campos extra · 409 sin stock o producto inactivo (el pedido queda ANULADO) · 503 | R (dirección) | CLIENTE |
 | S22 | R06 | P04 · Historial / panel | Listar pedidos | `GET /api/v1/orders` | status, page, page_size ≤50 | 200 página | cliente: solo los propios · personal: todos | R | Autenticado |
 | S23 | R06, R07 | P04 · Detalle | Ver pedido | `GET /api/v1/orders/{code}` | code | 200 pedido | 404 si es ajeno (no revela que existe) | R | Autenticado (dueño o personal) |
-| S24 | R08 | Brecha · Cocina | Cambiar estado | `PATCH /api/v1/orders/{code}/status` | status* (PREPARANDO, LISTO o ENTREGADO) | 200 | 409 transición inválida · PAGADO no se puede fijar aquí | interno | TRABAJADOR, ADMIN |
-| S25 | R04, R06 | P04 · Anular | Anular pedido | `POST /api/v1/orders/{code}/cancel` | code | 200 {status ANULADO} | cliente: solo en PENDIENTE_PAGO · admin: hasta PREPARANDO · libera stock · no borra | R | CLIENTE dueño, ADMIN |
+| S24 | R08 | P06 · Panel empleados → avanzar | Cambiar estado | `PATCH /api/v1/orders/{code}/status` | status* (PREPARANDO, LISTO o ENTREGADO) | 200 | 409 transición inválida · PAGADO no se puede fijar aquí | interno | TRABAJADOR, ADMIN |
+| S25 | R04, R06, R08 | P04 · Cancelar · P06 · Rechazar | Anular pedido | `POST /api/v1/orders/{code}/cancel` | code | 200 {status ANULADO} | cliente: su pedido en PENDIENTE_PAGO · trabajador: rechazar pedidos PENDIENTE_PAGO · admin: hasta PREPARANDO (reembolso manual) · libera stock · no borra | R | CLIENTE dueño, TRABAJADOR, ADMIN |
 | S26 | R04 | (tarea programada) | Vencer impagos | `POST /api/v1/admin/orders/expire-pending` | — | 200 {expired_orders} | también corre cada 60 s en orders | — | ADMIN |
 | S27 | R05 | P03 · Pagar | Iniciar pago | `POST /api/v1/payments` + `Idempotency-Key` | order_code*, method* (WEBPAY, TRANSFERENCIA o EFECTIVO) | 201 {id, amount_clp (lo calcula el servidor), status INICIADO, redirect_url o instrucciones} | 404 si el pedido es ajeno · 409 no pagable o pago en curso · 422 si se envía el monto | R | CLIENTE |
 | S28 | R05 | P03 · Estado del pago | Ver pago | `GET /api/v1/payments/{id}` | id | 200 {status, receipt_number} | 404 si es ajeno | R | Autenticado (dueño o personal) |
-| S29 | R05 | Brecha · Caja | Confirmar efectivo o transferencia | `POST /api/v1/payments/{id}/confirm-manual` | id | 200 {AUTORIZADO, receipt_number} | 409 si es Webpay | interno | TRABAJADOR, ADMIN |
+| S29 | R05, R08 | P06 · Aceptar pedido | Confirmar efectivo o transferencia | `POST /api/v1/payments/{id}/confirm-manual` | id | 200 {AUTORIZADO, receipt_number} | 409 si es Webpay | interno | TRABAJADOR, ADMIN |
 | S30 | R05 | (servidor a servidor) | Aviso del proveedor | `POST /api/v1/payments/webhook` + `X-Provider-Signature` | event_id, token, result, amount | 200 {status, duplicate, receipt_number} | 401 firma inválida · 400 monto alterado · avisos repetidos sin efecto | — | Proveedor (firma HMAC) |
 | S31 | R06–R10 | P04 · Historial / panel / reporte | Agregación GraphQL | `POST /api/v1/graphql` | {query, variables} | 200 {data, errors parciales} | rol por operación y por campo · límites de costo | R / P | Autenticado |
+| S32 | R12 | P01 · Opiniones | Listar reseñas | `GET /api/v1/reviews` | limit ≤50 | 200 [{author (nombre + inicial), rating, comment, updated_at}] | sin correo, RUN ni teléfono | P | Anónimo |
+| S33 | R12 | P01 · Mi opinión | Ver mi reseña | `GET /api/v1/me/review` | — | 200 {review, eligible} | eligible = tiene ≥1 pedido exitoso (lo decide orders) | R | CLIENTE |
+| S34 | R12 | P01 · Publicar / modificar | Crear o reemplazar mi reseña | `PUT /api/v1/me/review` | rating* (1–5), comment* (5–500) | 200 {review, updated} | 403 NOT_ELIGIBLE sin pedido exitoso · 422 validación · una por cliente | R | CLIENTE |
 
 **Lo que envía el navegador y lo que calcula el servidor:** el navegador manda solo identificadores, cantidades, tipo
 de entrega y método de pago. El servidor calcula nombre, precio, subtotal, despacho, total, código de pedido, estados,
@@ -124,7 +211,7 @@ se rechaza con 422 (`extra="forbid"`).
 
 ### Ejemplos de contratos (extracto)
 
-Los 31 servicios (S01–S31) tienen su ejemplo JSON, **obtenido por ejecución**, en [docs/contratos-ejemplos.md](nonna-backend/docs/contratos-ejemplos.md). Extracto:
+Los 31 servicios (S01–S31) tienen su ejemplo JSON, **obtenido por ejecución**, en [docs/contratos-ejemplos.md](backend/docs/contratos-ejemplos.md). Extracto:
 
 #### S07 · Consultar catálogo
 
@@ -293,9 +380,9 @@ Respuesta:
 ## 2. Módulo 2 — Clases y cardinalidades del dominio
 
 
-![UML de clases del dominio](nonna-backend/imagenes/01-uml-dominio.png)
+![UML de clases del dominio](backend/imagenes/01-uml-dominio.png)
 
-<sub>Figura 2 · UML de clases del dominio y servicios públicos «service» con sus DTO · [ver en alta resolución (SVG)](nonna-backend/imagenes/01-uml-dominio.svg) · [fuente editable](nonna-backend/docs/diagramas/01-uml-dominio.mmd)</sub>
+<sub>Figura 2 · UML de clases del dominio y servicios públicos «service» con sus DTO · [ver en alta resolución (SVG)](backend/imagenes/01-uml-dominio.svg) · [fuente editable](backend/docs/diagramas/01-uml-dominio.mmd)</sub>
 
 **Leyenda:** rombo relleno = composición · rombo vacío = agregación · línea continua = asociación · línea punteada sin flecha = referencia lógica entre servicios (id sin FK, porque cada base pertenece a un servicio) · flecha punteada = dependencia (uso de un contrato o entidad) · los números son la multiplicidad en cada extremo.
 
@@ -307,6 +394,7 @@ Respuesta:
 | Usuario | PerfilPersonal | 1 — 0..1 | asociación | Solo los usuarios TRABAJADOR o ADMIN tienen perfil de personal |
 | Usuario | Cliente | 1 — 0..1 | referencia lógica | Solo un usuario CLIENTE tiene perfil en clients. `auth_user_id` es UNIQUE. No hay FK porque son bases de servicios distintos |
 | Cliente | Direccion | 1 — 0..* | composición | Un cliente que solo retira no necesita dirección. Cada dirección pertenece a un cliente (máximo 10) |
+| Cliente | Reseña | 1 — 0..1 | composición | Cada cliente tiene a lo sumo una reseña: si vuelve a opinar, la modifica (`client_id` UNIQUE). Solo puede publicar con al menos un pedido exitoso |
 | Categoria | Producto | 1 — 0..* | agregación | Todo producto está en una categoría. Una categoría nueva puede estar vacía |
 | Producto | Stock | 1 — 1 | composición | Cada producto tiene exactamente un registro de existencias, que se crea junto con él |
 | Producto | ReservaStock | 1 — 0..* | asociación | Un producto puede estar reservado en varios pedidos en curso |
@@ -353,9 +441,9 @@ registro por cada instancia del servicio.
 
 El mapa de componentes está en la [Figura 1](#vista-general). Secuencia representativa (pedido y pago, incluidas las fallas):
 
-![Secuencia de compra y pago](nonna-backend/imagenes/04-secuencia-compra.png)
+![Secuencia de compra y pago](backend/imagenes/04-secuencia-compra.png)
 
-<sub>Figura 3 · Secuencia: crear pedido, reservar stock, pagar con Webpay y confirmar · [ver en alta resolución (SVG)](nonna-backend/imagenes/04-secuencia-compra.svg) · [fuente editable](nonna-backend/docs/diagramas/04-secuencia-compra.mmd)</sub>
+<sub>Figura 3 · Secuencia: crear pedido, reservar stock, pagar con Webpay y confirmar · [ver en alta resolución (SVG)](backend/imagenes/04-secuencia-compra.svg) · [fuente editable](backend/docs/diagramas/04-secuencia-compra.mmd)</sub>
 
 
 | Sistema | Responsabilidad | Datos que administra (autoridad) | Servicios | Dependencias | Contrato de integración | Credencial requerida | Respuesta ante fallos |
@@ -409,6 +497,7 @@ recurso (responde 404/405). Un verbo permitido no autoriza todas las rutas: cada
 | Rol / identidad | ID | Ruta | Verbo | Decisión | Alcance y condición | Dónde se verifica |
 |---|---|---|---|---|---|---|
 | Visitante | S07–S09 | `/api/v1/products*`, `/categories` | GET | Permitido | Solo campos públicos | Gateway (ANON) |
+| Visitante | S32 | `/api/v1/reviews` | GET | Permitido | Solo nombre + inicial, puntaje y comentario | Gateway (ANON) + clients |
 | Visitante | S01–S04 | `/api/v1/auth/*` | POST | Permitido | Rate limit de 10/min por IP | Gateway + auth |
 | Visitante | todas las demás | — | todos | **Denegado (401)** | — | Gateway |
 | Cliente | S15–S19 | `/api/v1/me*` | GET, POST, PUT | Permitido | Solo su registro (el id sale del token) | Gateway (rol) + clients |
@@ -421,11 +510,14 @@ recurso (responde 404/405). Un verbo permitido no autoriza todas las rutas: cada
 | Cliente | S29 | `/payments/{id}/confirm-manual` | POST | **Denegado (403)** | — | Gateway + payments |
 | Cliente | S10–S12 | `/api/v1/products[/{id}]` | POST, PUT, DELETE | **Denegado (403)** | Consultar la carta no da permisos de administración | Gateway + inventory |
 | Cliente | S31 | `/api/v1/graphql` | POST | Permitido | `misPedidos` y `pedido` propio. `cliente`/`telefono`, `pedidosActivos` y `reporteVentas` denegados | graphql (operación y campo) |
+| Cliente | S33, S34 | `/api/v1/me/review` | GET, PUT | Permitido | Solo su propia reseña · PUT exige ≥1 pedido exitoso (clients consulta a orders) | Gateway + clients + orders |
 | Trabajador | S22–S24 | `/api/v1/orders*` | GET, PATCH | Permitido | Todos los pedidos · solo transiciones válidas | orders |
 | Trabajador | S13, S14 | `/products/{id}/stock`, `/admin/stock` | PUT, GET | Permitido | — | Gateway + inventory |
 | Trabajador | S29 | `/payments/{id}/confirm-manual` | POST | Permitido | Solo EFECTIVO o TRANSFERENCIA | payments |
 | Trabajador | S10–S12, S06, S20, S26 | administración | POST, PUT, DELETE, GET | **Denegado (403)** | — | Gateway + servicio |
-| Trabajador | S31 | `/api/v1/graphql` | POST | Permitido | `pedidosActivos`, `pedido`, `cliente{telefono}` | graphql |
+| Trabajador | S31 | `/api/v1/graphql` | POST | Permitido | `pedidosEmpleados`, `pedidosActivos`, `pedido`, `cliente{telefono}` | graphql |
+| Trabajador | S25 | `/orders/{code}/cancel` | POST | Permitido | Solo rechazar pedidos en PENDIENTE_PAGO (no pagados) | orders |
+| Trabajador | S33, S34 | `/api/v1/me/review` | GET, PUT | **Denegado (403)** | Las reseñas son de clientes | Gateway + clients |
 | Admin | S06, S10–S14, S20, S26 | administración | todos los definidos | Permitido | DELETE de producto = desactivación lógica | Gateway + servicio |
 | Admin | S25 | `/orders/{code}/cancel` | POST | Permitido | Hasta PREPARANDO (reembolso manual si estaba pagado) | orders |
 | Admin | S31 | `/api/v1/graphql` | POST | Permitido | Incluye `reporteVentas` | graphql |
@@ -447,9 +539,9 @@ usuario no puede consultar pedidos de otro.
 ## 5. Módulo 5 — API Gateway y fronteras de confianza
 
 
-![UML del API Gateway](nonna-backend/imagenes/02-uml-gateway.png)
+![UML del API Gateway](backend/imagenes/02-uml-gateway.png)
 
-<sub>Figura 4 · UML del API Gateway, políticas, SecretProvider y GraphQL Gateway · [ver en alta resolución (SVG)](nonna-backend/imagenes/02-uml-gateway.svg) · [fuente editable](nonna-backend/docs/diagramas/02-uml-gateway.mmd)</sub>
+<sub>Figura 4 · UML del API Gateway, políticas, SecretProvider y GraphQL Gateway · [ver en alta resolución (SVG)](backend/imagenes/02-uml-gateway.svg) · [fuente editable](backend/docs/diagramas/02-uml-gateway.mmd)</sub>
 
 
 **¿Cuántos gateways?** **Uno solo**, con políticas por ruta (`access`, `roles`, `rate`). Las rutas anónimas,
@@ -465,9 +557,13 @@ ejemplo, uno de administración) solo tendría sentido con redes o equipos disti
 | Integración externa | S30 | Sin JWT. Firma HMAC verificada en payments |
 | Interna | `/internal/*` | **Nunca** se publica. Exige token de servicio por tramo |
 
-**Qué valida el gateway:** existencia de la ruta y del verbo (lista blanca), JWT (firma RS256, `iss`, `aud`, `exp`,
-claims), rol, rate limit, tamaño ≤ 64 KB, `Content-Type` JSON y plazo de 5 s. Además descarta las cabeceras de
-identidad del navegador, agrega cabeceras de seguridad y el correlation id.
+**Qué valida el gateway:** existencia de la ruta y del verbo (lista blanca), rate limit, tamaño ≤ 64 KB,
+`Content-Type` JSON y plazo de 5 s. Para cada ruta protegida, **antes de enrutar, le pide la validación al Auth
+Service** (`POST /auth/authorize`), que revisa la firma RS256, `iss`, `aud` y `exp` del JWT, que el usuario siga activo
+y no bloqueado en `nonna_auth` (permite revocar al instante) y que su rol esté permitido para la ruta. Si el Auth
+Service rechaza o no responde, el gateway no enruta (falla cerrado). La credencial de cada tramo la obtiene del
+**SecretProvider**. Además descarta las cabeceras de identidad del navegador, agrega cabeceras de seguridad y el
+correlation id que permite seguir una solicitud por los logs de todos los contenedores.
 **Qué valida cada servicio:** la credencial del servicio llamador y si ese llamador puede usar esa ruta, otra vez el
 rol, la **propiedad del recurso**, las reglas de negocio (estados, stock, montos) y los esquemas de entrada (`extra=forbid`).
 
@@ -482,9 +578,9 @@ políticas, la separación en cuatro sistemas, los secretos por tramo y las prue
 
 ### Recorrido de una solicitud autorizada y una denegada
 
-![Solicitud autorizada y denegada](nonna-backend/imagenes/05-secuencia-autorizada-denegada.png)
+![Solicitud autorizada y denegada](backend/imagenes/05-secuencia-autorizada-denegada.png)
 
-<sub>Figura 5 · Misma regla de propiedad: Javiera ve su pedido (200), Matías recibe 404, sin token o llamando directo al servicio: 401 · [ver en alta resolución (SVG)](nonna-backend/imagenes/05-secuencia-autorizada-denegada.svg) · [fuente editable](nonna-backend/docs/diagramas/05-secuencia-autorizada-denegada.mmd)</sub>
+<sub>Figura 5 · Misma regla de propiedad: Javiera ve su pedido (200), Matías recibe 404, sin token o llamando directo al servicio: 401 · [ver en alta resolución (SVG)](backend/imagenes/05-secuencia-autorizada-denegada.svg) · [fuente editable](backend/docs/diagramas/05-secuencia-autorizada-denegada.mmd)</sub>
 
 
 ---
@@ -497,7 +593,7 @@ Un solo **API Gateway** público (`services/api_gateway`). Las rutas permitidas 
 `/internal/*` de los servicios nunca se publican. El gateway también expone `GET /routes` con esta misma lista.
 
 **Credencial del usuario y credencial entre sistemas.** El navegador manda un JWT RS256 de 15 min. El gateway
-lo valida (firma, emisor, audiencia y expiración), **descarta** cualquier cabecera `X-User-*` o `X-Service-*` que
+le pide al **Auth Service** que lo valide (firma, emisor, audiencia, expiración, usuario activo y rol), **descarta** cualquier cabecera `X-User-*` o `X-Service-*` que
 venga del navegador, y envía al servicio destino:
 `X-Service-Name` + `X-Service-Token` (credencial de *ese* tramo) + `X-User-Id/Role/Email` (identidad verificada).
 Cada servicio rechaza una identidad de usuario que no venga acompañada de una credencial de servicio válida, y con ella
@@ -531,13 +627,16 @@ comprueba la propiedad de los recursos (por ejemplo, que un pedido pertenezca al
 | S22 | GET | `/api/v1/orders` | autenticado (cualquier rol) | orders: `GET /orders` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-orders` |
 | S23 | GET | `/api/v1/orders/{code}` | autenticado (cualquier rol) | orders: `GET /orders/{code}` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-orders` |
 | S24 | PATCH | `/api/v1/orders/{code}/status` | autenticado: TRABAJADOR, ADMIN | orders: `PATCH /orders/{code}/status` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-orders` |
-| S25 | POST | `/api/v1/orders/{code}/cancel` | autenticado: CLIENTE, ADMIN | orders: `POST /orders/{code}/cancel` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-orders` |
+| S25 | POST | `/api/v1/orders/{code}/cancel` | autenticado: CLIENTE, TRABAJADOR, ADMIN | orders: `POST /orders/{code}/cancel` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-orders` |
 | S26 | POST | `/api/v1/admin/orders/expire-pending` | autenticado: ADMIN | orders: `POST /admin/orders/expire-pending` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-orders` |
 | S27 | POST | `/api/v1/payments` | autenticado: CLIENTE | payments: `POST /payments` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-payments` |
 | S28 | GET | `/api/v1/payments/{id}` | autenticado (cualquier rol) | payments: `GET /payments/{id}` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-payments` |
 | S29 | POST | `/api/v1/payments/{id}/confirm-manual` | autenticado: TRABAJADOR, ADMIN | payments: `POST /payments/{id}/confirm-manual` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-payments` |
 | S30 | POST | `/api/v1/payments/webhook` | anónimo | payments: `POST /payments/webhook` | firma HMAC verificada en payments, rate 300/min | `svc-api-gateway-to-payments` |
 | S31 | POST | `/api/v1/graphql` | autenticado (cualquier rol) | graphql: `POST /graphql` | rate 60/min, profundidad/alias/tokens | `svc-api-gateway-to-graphql` |
+| S32 | GET | `/api/v1/reviews` | anónimo | clients: `GET /reviews` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-clients` |
+| S33 | GET | `/api/v1/me/review` | autenticado: CLIENTE | clients: `GET /me/review` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-clients` |
+| S34 | PUT | `/api/v1/me/review` | autenticado: CLIENTE | clients: `PUT /me/review` | rate 120/min, cuerpo ≤64 KB, JSON | `svc-api-gateway-to-clients` |
 
 Además de lo anterior, todas las rutas aplican: plazo máximo de 5 s hacia el servicio, cabeceras de seguridad,
 `X-Correlation-Id` y errores con formato `{"error": {code, message, correlation_id}}` sin trazas internas.
@@ -551,6 +650,7 @@ Además de lo anterior, todas las rutas aplican: plazo máximo de 5 s hacia el s
 | `misPedidos(pagina, tamano≤50)` | Query | CLIENTE | pedidos propios; `cliente` → null | `Query.mis_pedidos` | clients (id del cliente), orders, inventory (lote), payments (lote) |
 | `pedido(codigo)` | Query | CLIENTE dueño / TRABAJADOR / ADMIN | todo; `cliente{telefono}` solo personal | `Query.pedido` | orders, inventory, payments, clients (solo personal) |
 | `pedidosActivos(pagina, tamano≤50)` | Query | TRABAJADOR, ADMIN | todo | `Query.pedidos_activos` | orders, inventory, payments, clients |
+| `pedidosEmpleados(pagina, tamano≤50)` | Query | TRABAJADOR, ADMIN | pedidos por aceptar y en curso, `pago{id}` para aceptar, `cliente{telefono}` | `Query.pedidos_empleados` | orders, inventory, payments, clients |
 | `reporteVentas(desde, hasta)` | Query | ADMIN | agregados sin datos personales | `Query.reporte_ventas` | analytics → orders |
 
 Mutations: no se exponen. Las escrituras (crear pedido, pagar, cambiar estado) siguen en REST, porque las reglas
@@ -569,13 +669,15 @@ compatible con Docker secrets. Si un secreto falta, el servicio responde 503 (*f
 
 | Referencia | Tipo | Emisor | Consumidor | Finalidad | Ubicación segura | Alcance | Rotación y revocación |
 |---|---|---|---|---|---|---|---|
-| `jwt-private-key` | Clave privada RSA 2048 | `gen_secrets.py` / equipo | auth | Firmar access tokens | gestor de secretos, solo contenedor auth | solo firma | Rotar generando un par nuevo (`kid`); los tokens viejos expiran en 15 min |
-| `jwt-public-key` | Clave pública RSA | idem | api-gateway | Verificar JWT | idem | solo verificación | Se reemplaza junto con la privada |
-| `svc-<llamador>-to-<destino>` (17 pares) | Token de servicio (256 bits) | `gen_secrets.py` | llamador y destino | Autenticar el tramo interno | gestor de secretos, montado solo en esos dos contenedores | un tramo y las rutas que el destino permite a ese llamador | `gen_secrets.py --overwrite` o reemplazar el archivo; caché de 60 s; si se filtra uno, solo afecta a ese tramo |
+| `jwt-private-key` | Clave privada RSA 2048 | `gen_secrets.py` / equipo | auth | Firmar y validar access tokens | gestor de secretos, solo contenedor auth | solo el Auth Service | Rotar generando un par nuevo (`kid`); los tokens viejos expiran en 15 min |
+| `svc-<llamador>-to-<destino>` (18 pares) | Token de servicio (256 bits) | `gen_secrets.py` | llamador y destino | Autenticar el tramo interno | gestor de secretos, montado solo en esos dos contenedores | un tramo y las rutas que el destino permite a ese llamador | `gen_secrets.py --overwrite` o reemplazar el archivo; caché de 60 s; si se filtra uno, solo afecta a ese tramo |
 | `payments-webhook-secret` | HMAC compartido con el proveedor | proveedor de pagos | payments (y el proveedor) | Verificar avisos de pago | gestor de secretos | solo verificar firmas | Rotar en el portal del proveedor y reemplazar el archivo |
 | `provider-api-key` | Clave de comercio | proveedor de pagos | payments | Crear transacciones | gestor de secretos | solo crear o consultar transacciones | Revocar en el portal del proveedor si se filtra |
 | `db-<servicio>-password` (5) | Contraseña MySQL | DBA / script SQL | el servicio dueño de la base | Conectar a `nonna_<servicio>` | gestor de secretos | solo su base, sin DELETE (excepto inventory) | `ALTER USER ... IDENTIFIED BY` + reemplazar el archivo |
 | `mysql-root-password` | Contraseña root | `gen_secrets.py` | solo el contenedor mysql | Inicialización | gestor de secretos | administración | No la usa ningún servicio |
+
+**Verificación:** `scripts/verificar_secretos.py` comprueba, sin mostrar valores, que los 27 secretos existan, sean fuertes y
+distintos, que cada contenedor reciba solo los suyos y que ninguno esté escrito en el código. Resultado en `docs/evidencias/secretos-*.md`.
 
 **Si una clave se filtra:** se rota solo esa referencia. Como cada tramo tiene su propio token, el daño queda limitado
 a ese tramo. **Si el gestor de secretos no responde:** el valor se mantiene en caché durante 60 s y después el servicio
@@ -632,7 +734,7 @@ se revoca. Si se filtra la clave JWT, se rota el par de claves y todas las sesio
 <a name="m7-pruebas"></a>
 ### Casos de validación ejecutados
 
-Resultado completo: [`evidencias/pytest.txt`](nonna-backend/docs/evidencias/pytest.txt) — **39 pruebas, 39 aprobadas**.
+Resultado completo: [`evidencias/pytest.txt`](backend/docs/evidencias/pytest.txt) — **56 pruebas, 56 aprobadas**.
 
 | # | Caso | Entrada | Identidad | Resultado esperado y obtenido | Componente que verifica | Prueba |
 |---|---|---|---|---|---|---|
@@ -668,7 +770,7 @@ estado inválidas (409).
 
 ### Schema, consulta y autorización
 
-Completo en [`schema.graphql`](nonna-backend/docs/schema.graphql). Pantallas que lo usan: **Historial** (`misPedidos`), detalle de un
+Completo en [`schema.graphql`](backend/docs/schema.graphql). Pantallas que lo usan: **Historial** (`misPedidos`), detalle de un
 pedido (`pedido`), panel de cocina (`pedidosActivos`) y administración (`reporteVentas`).
 
 #### Consulta de prueba (pantalla Historial)
@@ -781,6 +883,8 @@ contención de escritura de SQLite y porque cada servicio corre un solo worker. 
 ### Consecuencias
 
 - Menos componentes que operar y asegurar (sin mTLS adicional ni generación de stubs).
+- Si la carga crece (varias sucursales, más de 10 veces el volumen) o aparece seguimiento de despacho en tiempo real,
+  se revisa esta decisión: gRPC server-streaming entre un servicio de despacho y un adaptador SSE en el gateway.
 - La evidencia reproducible de que la alternativa elegida aguanta la carga es `scripts/load_test.py` + `docs/evidencias/`.
 
 ---
@@ -800,18 +904,20 @@ contención de escritura de SQLite y porque cada servicio corre un solo worker. 
 | Pago con transferencia o efectivo | carrito.php → Pagar | S27, S29 | `test_pago_efectivo_confirmado_por_personal` | aprobado |
 | Historial de compras | historial.php | S31 `misPedidos`, S22 | `test_agregacion_mis_pedidos_combina_tres_subsistemas` | aprobado |
 | Anular pedido | historial.php | S25 | `test_stock_insuficiente_y_anulacion_libera_stock` | aprobado |
-| Panel de cocina (estados) | (brecha: sin pantalla) | S24, S31 `pedidosActivos` | `test_compra_completa_webpay`, `test_panel_cocina_y_reporte_admin` | aprobado |
+| Panel de empleados: aceptar / rechazar y avanzar estados | empleados.php | S24, S25, S29, S31 `pedidosEmpleados` | `test_panel_empleados_acepta_pedido_en_efectivo`, `test_panel_empleados_rechaza_pedido_pendiente` | aprobado |
 | Administración de carta y stock | (brecha: sin pantalla) | S10–S14 | `test_admin_crud_producto` | aprobado |
 | Reporte de ventas | (brecha: sin pantalla) | S31 `reporteVentas` | `test_panel_cocina_y_reporte_admin` | aprobado |
+| Reseñas: publicar y modificar (requiere pedido exitoso) | index.php | S32–S34 | `test_cliente_con_pedido_exitoso_crea_y_modifica_su_resena`, `test_resena_requiere_pedido_exitoso` | aprobado |
+| Carta con disponibilidad ("Sin stock") | carta.php | S07 | `test_catalogo_publico_sin_sesion` | aprobado |
 
 ### Evidencias
 
 | Evidencia | Archivo | Resultado |
 |---|---|---|
-| Pruebas automatizadas (flujos, seguridad, GraphQL) | [docs/evidencias/pytest.txt](nonna-backend/docs/evidencias/pytest.txt) | **39/39 aprobadas** |
-| Casos del Módulo 7 contra el sistema en ejecución | [docs/evidencias/](nonna-backend/docs/evidencias/) `seguridad-*.md` | **22/22** (SQLite; repetir con MySQL) |
-| Prueba de carga (concurrencia 5 y 20) | [docs/evidencias/](nonna-backend/docs/evidencias/) `carga-*.json` | p95 de 186 ms con concurrencia 5, 0 errores |
-| Ejemplos de contratos por ejecución | [docs/contratos-ejemplos.md](nonna-backend/docs/contratos-ejemplos.md) | 37 ejemplos (31 servicios + casos denegados) |
+| Pruebas automatizadas (flujos, seguridad, GraphQL) | [docs/evidencias/pytest.txt](backend/docs/evidencias/pytest.txt) | **56/56 aprobadas** |
+| Casos del Módulo 7 contra el sistema en ejecución | [docs/evidencias/](backend/docs/evidencias/) `seguridad-*.md` | **22/22** (SQLite; repetir con MySQL) |
+| Prueba de carga (concurrencia 5 y 20) | [docs/evidencias/](backend/docs/evidencias/) `carga-*.json` | p95 de 186 ms con concurrencia 5, 0 errores |
+| Ejemplos de contratos por ejecución | [docs/contratos-ejemplos.md](backend/docs/contratos-ejemplos.md) | 37 ejemplos (31 servicios + casos denegados) |
 
 ### Reglas de negocio implementadas
 
@@ -923,7 +1029,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/payments -H "Authorization: Bearer 
 Luego, para simular que el cliente paga en el proveedor, abrir la `redirect_url` que devuelve el pago
 (`http://127.0.0.1:8009/pay/tok_...`). El proveedor firma el aviso y lo envía al webhook del gateway.
 
-La lista de rutas publicadas está en `GET http://127.0.0.1:8000/routes` y en [docs/rutas-y-secretos.md](nonna-backend/docs/rutas-y-secretos.md).
+La lista de rutas publicadas está en `GET http://127.0.0.1:8000/routes` y en [docs/rutas-y-secretos.md](backend/docs/rutas-y-secretos.md).
 
 ### Pruebas
 
@@ -933,7 +1039,7 @@ La lista de rutas publicadas está en `GET http://127.0.0.1:8000/routes` y en [d
 
 Las pruebas levantan los 9 componentes en un mismo proceso, cada uno con su propia base SQLite y sus propios secretos.
 Cubren los flujos del caso, los 6 casos de validación del Módulo 7 y los límites de GraphQL.
-Último resultado: [docs/evidencias/pytest.txt](nonna-backend/docs/evidencias/pytest.txt) (39/39).
+Último resultado: [docs/evidencias/pytest.txt](backend/docs/evidencias/pytest.txt) (56/56).
 
 Contra el sistema **en ejecución** (cualquier base), con los 6 casos del Módulo 7 y el pago completo:
 
@@ -956,6 +1062,17 @@ set RATE_DEFAULT=1000000 && set RATE_GRAPHQL=1000000 && .venv\Scripts\python scr
 ```bash
 .venv\Scripts\python scripts/load_test.py --concurrency 5 --duration 30
 ```
+
+
+### Demostración con contenedores (video)
+
+`.venv\Scripts\python scripts\docker_reset.py` (dentro de `backend/`) recrea la base con los secretos actuales y levanta los 5 tipos de contenedor (úsenlo también después de descomprimir una versión nueva; evita el error `Access denied for user 'svc_...'`): **frontend** (Apache/PHP,
+`http://localhost:8080/carta.php`), **api-gateway** (`:8000`), **auth**, **backends** (inventory, orders, clients,
+payments, graphql, analytics) y **mysql** (persistencia, sin puerto publicado). Las páginas *Carta*, *Carrito*, *Historial* y *Panel de empleados* del frontend
+llaman al gateway desde el navegador (visible en *Inspeccionar → Red*). Los logs (`docker compose logs -f`) muestran,
+con el mismo `cid`, la solicitud recibida en el gateway, la validación en el Auth Service, la verificación de la
+credencial de servicio en cada backend y las líneas `PERSISTENCIA:` con cada consulta o modificación de la base. El
+paso a paso está en [GUIA-VIDEO.md](backend/GUIA-VIDEO.md).
 
 ---
 
@@ -981,7 +1098,7 @@ nonna-backend/
 ├── services/            ← api_gateway · auth · clients · inventory · orders · payments · graphql · analytics · mock_provider
 ├── db/                  ← script MySQL del equipo (con marcadores CAMBIAR_*)
 ├── scripts/             ← run_local, prepare_db, gen_secrets, security_checks, load_test, gen_contract_examples
-├── tests/               ← 39 pruebas automatizadas
+├── tests/               ← 56 pruebas automatizadas
 ├── imagenes/            ← diagramas en PNG (alta resolución) y SVG
 └── docs/
     ├── diagramas/       ← fuentes .mmd editables de los diagramas
@@ -991,11 +1108,40 @@ nonna-backend/
 
 ### Limitaciones conocidas
 
-- El frontend no está conectado (indicación del profesor).
+- El **gestor de secretos** son los Docker secrets leídos por `SecretProvider`; no es un servidor aparte (como Vault).
+- En la demostración local las comunicaciones van por HTTP. En un servidor público falta agregar **TLS (HTTPS)** delante del gateway.
 - El pago con tarjeta usa un adaptador de prueba del proveedor, que conserva el contrato, la firma y las transiciones.
 - `docker-compose.yml` no se probó en el equipo de desarrollo. La separación de red se demostró con procesos locales y credenciales por tramo.
 - El envío de notificaciones por correo no está implementado (brecha declarada).
+- Las pantallas de administración (carta, stock, personal), el reporte de ventas y la edición del perfil aún no tienen interfaz; el backend ya las soporta.
 - Las mediciones de carga y las pruebas automatizadas se hicieron con SQLite. Con MySQL se repiten con `scripts/security_checks.py` y `scripts/load_test.py` (ver la sección de ejecución).
+
+---
+
+<a name="prompts"></a>
+## 🤖 Uso de IA: prompts utilizados
+
+En el desarrollo usamos **Claude (Claude Code, de Anthropic)** como asistente de programación. Estos son los prompts
+principales, en orden y con pequeñas correcciones de ortografía. El código generado se revisó y se probó con las
+pruebas automáticas, los scripts de evidencia y las pruebas en el navegador descritas en este informe.
+
+| # | Etapa | Prompt |
+|---|---|---|
+| 1 | Análisis | "Necesito realizar la solemne. Tiene un PDF donde están las indicaciones. Mi compañero ya hizo la base de datos, así que falta realizar el GraphQL, los servicios y otra cosa que se me olvidó. Ten en cuenta que el profesor nos dijo que en el PDF sale que hay que conectar el backend con el frontend, pero eso no es así." |
+| 2 | Backend | "Acá está la base de datos de mi compañero (`nonna_workbench_setup.sql`). El lenguaje a utilizar es Python." |
+| 3 | Repositorio | "¿Me puedes dar los archivos ordenados para colocarlos en GitHub?" |
+| 4 | Informe | "Esto sale que falta aún: diagramas e informe, probar Docker, cambiar las contraseñas, decisión sobre gRPC y evidencias con MySQL." |
+| 5 | Diagramas | "¿Puedes mandarme el diagrama donde se vea con mayor calidad para utilizarlo?" |
+| 6 | Informe | "El profesor dijo que el informe podríamos hacerlo en el README de GitHub. ¿Podrías hacerlo con las imágenes correspondientes para que quede perfecto?" |
+| 7 | Informe | "Haz que las imágenes se conecten a una carpeta llamada `imagenes`, que esté en la misma carpeta del backend." |
+| 8 | Entrega | "¿Me puedes hacer un archivo .zip donde se encuentre separado el backend del frontend para subirlo a Canvas?" |
+| 9 | Planificación | "El profe quiere que le digamos cuáles fueron las fricciones que tuvimos en la implementación del backend, qué le faltaba al frontend o qué ajustar entre ambos, y los pasos a seguir como un plan para las 3 semanas que quedan." / "Házmelo en un diálogo corto para decírselo al profesor." |
+| 10 | Video | "Tenemos que mandarle un video al profesor con los siguientes requerimientos (evidencia de los contenedores Frontend, API Gateway, Auth Service, Backend y Persistencia). Hazme un pequeño guion y el paso a paso de lo que debo hacer para no tener ningún error." |
+| 11 | Corrección | "Hay un problema, sale esto" (captura de la pestaña Red con `app.js` en 404). |
+| 12 | Nuevas funciones | "Añadir la página exclusiva para empleados: si el usuario que inicia sesión está registrado como empleado, se redirigirá a una nueva página para aceptar pedidos. Conectar la página Historial con la base de datos; si se hace clic sin haber iniciado sesión, pedirá iniciarla, u otra opción es que no aparezca hasta que se inicie sesión. Eliminar el carrito y renombrar 'Pedir en línea'. Cambiar el 'Logo' por otra cosa. Hacer dinámicas las reseñas: que el usuario pueda añadir y modificar sus reseñas (siempre que tenga sesión y haya hecho por lo menos un pedido exitoso). En la carta, verificar que todo esté conectado a la base de datos y añadir un estado de disponibilidad: si no está disponible, el precio cambia por 'Sin stock'. El carrito debería estar en conjunto con la carta: añadir un botón que agregue rápidamente la comida de la carta al pedido." |
+| 13 | Corrección | "Le salió a mi amigo esto (`Access denied for user 'svc_inventory'`). ¿Puedes arreglar el error?" |
+| 14 | Corrección | "En las reseñas, el texto que está puesto no se quita. Se debería quitar para cuando escriba la gente." |
+| 15 | Documentación | "En el README añadir cómo montarlo y los prompts que usamos." |
 
 ---
 
