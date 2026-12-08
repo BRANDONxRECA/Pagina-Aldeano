@@ -39,69 +39,17 @@ Para ejecutar: [COMO-INICIAR-DOCKER.md](COMO-INICIAR-DOCKER.md), [sección 11](#
 ---
 
 <a name="montaje"></a>
-## 🚀 Cómo montarlo (paso a paso)
+## 🚀 Cómo iniciarlo
 
-Probado en **Windows 10/11**. Se levanta todo con Docker: frontend, API Gateway, Auth Service, backends y MySQL.
-
-**Requisitos (instalar una vez)**
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/): ábrelo y espera a que diga *Engine running*.
-- [Python 3.12 o superior](https://www.python.org/downloads/): al instalar, marca *Add python.exe to PATH*.
-- Chrome o Edge.
-
-**1. Descargar el proyecto en una ruta corta**, por ejemplo `C:\Solemne3-LaNonna`, con las carpetas `frontend\` y
-`backend\` adentro. Puede ser descomprimiendo el zip o clonando el repositorio. Una ruta corta evita errores de Windows
-con rutas demasiado largas.
-
-**2. Abrir PowerShell en la carpeta `backend`** y crear el entorno de Python (solo la primera vez):
-
-```powershell
-cd C:\Solemne3-LaNonna\backend
-python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-```
-
-**3. Levantar todo con un solo comando.** El script borra la base de prueba anterior, genera los secretos y el script
-de la base, levanta los contenedores y espera a que estén sanos. Cuando pregunte, responde `s`. La primera vez tarda
-varios minutos:
-
-```powershell
-.venv\Scripts\python scripts\docker_reset.py
-```
-
-Al final debe decir **Todo listo**.
-
-> **No ejecuten `docker compose up` antes de este paso:** sin los secretos, Docker crea carpetas vacías con sus nombres.
-> Si ya pasó, `docker_reset.py` lo repara solo.
-
-Para comprobar los secretos (no muestra ningún valor): `.venv\Scripts\python scripts\verificar_secretos.py`
-
-**4. Abrir la página:** <http://localhost:8080>
-
-| Usuario de prueba | Contraseña | Qué puede hacer |
-|---|---|---|
-| `javiera@example.cl` | `Cliente123` | Cliente: carta, carrito, historial y reseñas |
-| `matias@example.cl` | `Cliente123` | Cliente |
-| `cocina@lanonna.test` | `Trabajador123` | Trabajador: al iniciar sesión va al **Panel de empleados** |
-| `admin@lanonna.test` | `Admin12345` | Administrador |
-
-**5. Uso diario**
-- Apagar: `docker compose down`
-- Volver a prender: `docker compose up -d`
-- Ver los logs de un contenedor: `docker compose logs api-gateway --tail 30`
-- **Después de descargar una versión nueva del proyecto**, ejecutar otra vez `docker_reset.py` (paso 3). Si no, aparece
-  el error `Access denied for user 'svc_...'`.
-
-📘 **Guía completa de Docker:** [COMO-INICIAR-DOCKER.md](COMO-INICIAR-DOCKER.md)
-
-¿Algo falló? Revisa la tabla **"Si algo falla"** de [GUIA-VIDEO.md](backend/GUIA-VIDEO.md). Más detalles (MySQL Workbench sin
-Docker, pruebas automáticas y prueba de carga) en la [sección 11](#ejecucion).
+Las instrucciones para instalar y levantar el sistema están en un archivo aparte:
+**[COMO-INICIAR-DOCKER.md](COMO-INICIAR-DOCKER.md)**.
 
 ---
 
 <a name="indice"></a>
 ## Índice
 
-- [Cómo montarlo (paso a paso)](#montaje)
+- [Cómo iniciarlo (archivo aparte)](#montaje)
 - [Vista general de la arquitectura](#vista-general)
 - [0. Requisitos y brechas](#m0)
 - [1. Módulo 1 — Servicios derivados del frontend](#m1)
