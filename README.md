@@ -19,6 +19,7 @@
 ```
 Solemne3-LaNonna/
 ├── README.md     ← este informe (Solemne 3)
+├── COMO-INICIAR-DOCKER.md ← guía paso a paso para levantar el sistema con Docker
 ├── frontend/     ← sitio responsivo conectado al backend
 │   ├── index.php        ← inicio + reseñas dinámicas
 │   ├── carta.php        ← carta desde la base de datos ("Sin stock") + botón agregar al carrito
@@ -33,7 +34,7 @@ Solemne3-LaNonna/
     └── docs/            ← contratos, schema GraphQL, ADR y evidencias
 ```
 
-Para ejecutar: [sección 11](#ejecucion) y [backend/GUIA-VIDEO.md](backend/GUIA-VIDEO.md). Los comandos se corren **dentro de `backend/`**.
+Para ejecutar: [COMO-INICIAR-DOCKER.md](COMO-INICIAR-DOCKER.md), [sección 11](#ejecucion) y [backend/GUIA-VIDEO.md](backend/GUIA-VIDEO.md). Los comandos se corren **dentro de `backend/`**.
 
 ---
 
@@ -90,6 +91,8 @@ Para comprobar los secretos (no muestra ningún valor): `.venv\Scripts\python sc
 - **Después de descargar una versión nueva del proyecto**, ejecutar otra vez `docker_reset.py` (paso 3). Si no, aparece
   el error `Access denied for user 'svc_...'`.
 
+📘 **Guía completa de Docker:** [COMO-INICIAR-DOCKER.md](COMO-INICIAR-DOCKER.md)
+
 ¿Algo falló? Revisa la tabla **"Si algo falla"** de [GUIA-VIDEO.md](backend/GUIA-VIDEO.md). Más detalles (MySQL Workbench sin
 Docker, pruebas automáticas y prueba de carga) en la [sección 11](#ejecucion).
 
@@ -113,7 +116,7 @@ Docker, pruebas automáticas y prueba de carga) en la [sección 11](#ejecucion).
 - [10. Módulo 10 — Backend completo, pruebas y evidencias](#m10)
 - [11. Ejecución: instalar, iniciar y probar](#ejecucion)
 - [12. Estructura del repositorio y limitaciones](#estructura)
-- [Uso de IA: prompts utilizados](#prompts)
+- [Uso de IA: prompts utilizados y de ejemplo](#prompts)
 
 ---
 
@@ -1142,6 +1145,28 @@ pruebas automáticas, los scripts de evidencia y las pruebas en el navegador des
 | 13 | Corrección | "Le salió a mi amigo esto (`Access denied for user 'svc_inventory'`). ¿Puedes arreglar el error?" |
 | 14 | Corrección | "En las reseñas, el texto que está puesto no se quita. Se debería quitar para cuando escriba la gente." |
 | 15 | Documentación | "En el README añadir cómo montarlo y los prompts que usamos." |
+| 16 | Corrección | "Mira el error que da ahora (las opiniones: Error interno, HTTP 500). Arréglalo, y fíjate que ya no hayan más errores." |
+| 17 | Corrección y secretos | "Arregla esto que a mi amigo le sale (`PermissionError` en `secrets\db-auth-password`: Docker creó carpetas en vez de archivos) y verifica si tiene los secretos que el profe nos pidió." |
+| 18 | Documentación | "Agrega un README que explique cómo iniciar el Docker." |
+
+<a name="prompts-ejemplo"></a>
+### Prompts de ejemplo (propuestos, no usados en el desarrollo)
+
+Los siguientes prompts **no forman parte del registro anterior**: son ejemplos redactados para mostrar cómo se podría
+seguir extendiendo el sistema con un asistente de IA, manteniendo las mismas reglas de seguridad.
+
+| # | Objetivo | Prompt de ejemplo |
+|---|---|---|
+| E1 | Administración | "Crea una página `admin.php`, visible solo para el rol ADMIN, para agregar, editar y desactivar platos y cambiar el stock, usando las rutas S10–S14 del API Gateway. Valida en el servidor que solo un ADMIN pueda usarlas." |
+| E2 | Reporte | "Muestra el reporte de ventas (`reporteVentas` de GraphQL) en una página para el administrador, con el total del período, el ticket promedio y los 5 platos más vendidos." |
+| E3 | Perfil | "Agrega una página 'Mi perfil' donde el cliente edite su nombre y teléfono y administre sus direcciones (S15–S19). El RUN y el correo no deben poder modificarse." |
+| E4 | Notificaciones | "Envía un correo al cliente cuando su pedido cambie a LISTO, solo si tiene `notify_email` activado. Usa un servicio aparte y no guardes datos personales en los logs." |
+| E5 | Seguridad | "Agrega TLS (HTTPS) delante del API Gateway con un proxy inverso en docker-compose, y explica cómo generar un certificado de prueba." |
+| E6 | Secretos | "Reemplaza los Docker secrets por un gestor de secretos como HashiCorp Vault en modo desarrollo, sin cambiar la interfaz de `SecretProvider`, y documenta cómo rotar una credencial." |
+| E7 | Pruebas | "Escribe pruebas automáticas para un cliente que intenta cancelar un pedido ajeno y para un trabajador que intenta aceptar un pedido pagado con tarjeta que aún no se confirma." |
+| E8 | Rendimiento | "Ejecuta la prueba de carga contra MySQL con 5 y 20 usuarios simultáneos, compárala con la medición en SQLite y actualiza el ADR de analítica y gRPC con los resultados." |
+| E9 | Tiempo real | "Haz que el panel de empleados reciba los pedidos nuevos al instante con Server-Sent Events desde el gateway, en vez de consultar cada 15 segundos." |
+| E10 | Accesibilidad | "Revisa la accesibilidad del frontend (contraste, etiquetas de formularios y navegación con teclado) y corrige los problemas que encuentres." |
 
 ---
 
